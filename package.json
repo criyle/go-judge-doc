@@ -1,12 +1,12 @@
 {
   "devDependencies": {
-    "mermaid": "^11.12.0",
+    "mermaid": "^12.2.0",
     "vitepress": "^1.6.4",
     "vitepress-plugin-mermaid": "^2.0.17"
   },
   "optionalDependencies": {
-    "@esbuild/linux-x64": "0.25.10",
-    "@rollup/rollup-darwin-arm64": "^4.52.2"
+    "@esbuild/linux-x64": "0.28.2",
+    "@rollup/rollup-darwin-arm64": "^4.64.9"
   },
   "scripts": {
     "dev": "vitepress dev",
