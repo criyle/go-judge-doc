@@ -186,7 +186,7 @@
     "clockLimit": 4000000000,
     "memoryLimit": 104857600,
     "procLimit": 50,
-    "cpuRate": 0.1,
+    "cpuRateLimit": 100,
     "copyIn": {
         "1.py": {
             "content": "while True:\n    pass"

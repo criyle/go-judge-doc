@@ -11,8 +11,14 @@ A REST service to run program in restricted environment (Listening on `localhost
 - /file/:fileId DELETE delete file specified by fileId
 - /ws WebSocket for /run
 - /stream WebSocket for stream run
-- /version gets build git version (e.g. `v1.4.0`) together with runtime information (go version, os, platform)
+- /version gets the build git version together with runtime information (Go version, OS, platform)
 - /config gets some configuration (e.g. `fileStorePath`, `runnerConfig`) together with some supported features
+
+## gRPC API
+
+Enable the gRPC listener with `-enable-grpc` (default address `localhost:5051`, configurable with `-grpc-addr`). The `Executor` service provides `Exec` and `ExecStream` for execution, plus `FileList`, `FileGet`, `FileGetStream`, `FileAdd`, `FileAddStream`, and `FileDelete` for cached files. The streaming RPC supports interactive input and output; its first request is the execution request. The protobuf definitions are in [`pb/`](https://github.com/criyle/go-judge/tree/master/go-judge/pb).
+
+When deploying in Docker, note that the documented `--privileged` setup gives the container broad host-level privileges to support nested sandboxing. Run it on a dedicated, trusted host and protect any network-exposed REST, WebSocket, and gRPC endpoints with network controls and `-auth-token`. If cgroup setup fails, the service can fall back to rlimit/rusage accounting; in that mode cgroup-specific limits are not effective. Use `-no-fallback` to make startup fail instead.
 
 ## REST API Interface
 
@@ -49,10 +55,10 @@ interface Cmd {
     copyOut?: string[];
     // similar to copyOut but stores file in go judge and returns fileId, later download through /file/:fileId
     copyOutCached?: string[];
-    // specifies the directory to dump container /w content
-    copyOutDir: string
+    // deprecated and ignored
+    copyOutDir?: string;
     // specifies the max file size to copy out
-    copyOutMax?: number; // byte
+    copyOutMax?: number; // byte; defaults to the server's -copy-out-limit (256 MiB by default)
     // Whether to truncate file copyOut when exceed copyOutMax
     copyOutTruncate?: boolean;
 }
@@ -81,6 +87,7 @@ enum Status {
     FileError = 'File Error', // fe
     NonzeroExitStatus = 'Nonzero Exit Status',
     Signalled = 'Signalled',
+    DangerousSyscall = 'Dangerous Syscall', // denied by seccomp
     InternalError = 'Internal Error', // system error
 }
 
@@ -135,6 +142,7 @@ interface PipeMap {
     // limit the copy out content size, 
     // proxy will still functioning after max
     max?: number;    
+    disableZeroCopy?: boolean; // disable zero-copy pipe forwarding
 }
 
 enum FileErrorType {

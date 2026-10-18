@@ -14,6 +14,12 @@
 - /version 得到本程序编译版本和 go 语言运行时版本
 - /config 得到本程序部分运行参数，包括沙箱详细参数
 
+## gRPC API
+
+使用 `-enable-grpc` 开启 gRPC 监听（默认地址 `localhost:5051`，可用 `-grpc-addr` 配置）。`Executor` 服务提供 `Exec` 和 `ExecStream` 执行程序，并提供 `FileList`、`FileGet`、`FileGetStream`、`FileAdd`、`FileAddStream` 和 `FileDelete` 管理缓存文件。流式 RPC 支持交互式输入输出，第一条请求必须是执行请求。Protobuf 定义见 [`pb/`](https://github.com/criyle/go-judge/tree/master/go-judge/pb)。
+
+Docker 中常用的 `--privileged` 配置会给容器较广泛的宿主机权限，以支持嵌套沙箱。请在专用且可信的主机上运行，并通过网络策略和 `-auth-token` 保护对外开放的 REST、WebSocket 和 gRPC 接口。若 cgroup 初始化失败，服务可能回退到 rlimit/rusage 统计；此时依赖 cgroup 的限制不会生效。使用 `-no-fallback` 可让服务在启动失败时直接退出。
+
 ## REST API 接口定义
 
 ```typescript
@@ -29,6 +35,7 @@ interface Cmd {
 
     // 资源限制
     cpuLimit?: number;     // CPU时间限制，单位纳秒
+    realCpuLimit?: number; // 已弃用：使用 clockLimit（仍然有效）
     clockLimit?: number;   // 等待时间限制，单位纳秒 （通常为 cpuLimit 两倍）
     memoryLimit?: number;  // 内存限制，单位 byte
     stackLimit?: number;   // 栈内存限制，单位 byte
@@ -47,8 +54,10 @@ interface Cmd {
     copyOut?: string[];
     // 和 copyOut 相同，不过文件不返回内容，而是返回一个对应文件 ID ，内容可以通过 /file/:fileId 接口下载
     copyOutCached?: string[];
-    // 指定 copyOut 复制文件大小限制，单位 byte
+    // 指定 copyOut 复制文件大小限制，单位 byte（未设置时使用服务端 -copy-out-limit，默认 256 MiB）
     copyOutMax?: number;
+    // 已弃用且被忽略
+    copyOutDir?: string;
     // 在文件大小超过 copyOutTruncate 之后，是否复制截断后的文件
     copyOutTruncate?: boolean;
 }
@@ -77,13 +86,14 @@ enum Status {
     FileError = 'File Error', // 文件错误
     NonzeroExitStatus = 'Nonzero Exit Status', // 非 0 退出值
     Signalled = 'Signalled', // 进程被信号终止
+    DangerousSyscall = 'Dangerous Syscall', // 被 seccomp 拒绝
     InternalError = 'Internal Error', // 内部错误
 }
 
 interface Request {
     requestId?: string; // 给 WebSocket 使用来区分返回值的来源请求
     cmd: Cmd[];
-    pipeMapping: PipeMap[];
+    pipeMapping?: PipeMap[];
 }
 
 interface LocalFile {
@@ -131,6 +141,7 @@ interface PipeMap {
     name?: string;   // 如果代理开启，内容会作为 copyOut 放在输入端 （用来 debug ）
     // 限制 copyOut 的最大大小，代理会在超出大小之后正常复制
     max?: number;    
+    disableZeroCopy?: boolean; // 禁用零拷贝管道转发
 }
 
 enum FileErrorType {

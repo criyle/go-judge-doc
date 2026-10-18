@@ -105,6 +105,8 @@ For cgroup v2, systemd dbus will be used to create a transient scope for cgroup 
 
 If no permission to create cgroup, the cgroup related limit will not be effective.
 
+By default, the server can fall back to rlimit / rusage accounting when cgroup setup fails. Limits that depend on cgroups are then unavailable. Set `-no-fallback` to make the server exit when cgroup setup fails. Linux also applies the embedded Moby seccomp profile by default; use `-seccomp-conf` to override it. `-no-seccomp` disables that protection and should be reserved for troubleshooting or benchmarking.
+
 ### cgroup v2 support
 
 The cgroup v2 is supported by `go-judge` now when running as root since more Linux distribution are enabling cgroup v2 by default (e.g. Ubuntu 21.10+, Fedora 31+). However, for kernel < 5.19, due to missing `memory.max_usage_in_bytes` in `memory` controller, the memory usage is now accounted by `maxrss` returned by `wait4` syscall. Thus, the memory usage appears higher than those who uses cgroup v1. For kernel >= 5.19, `memory.peak` is being used.

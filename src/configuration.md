@@ -12,6 +12,7 @@
 - By default, the GO debug endpoints (`localhost:5052/debug`) are disabled, to enable, specifies `-enable-debug`, and it also enables debug log
 - By default, the prometheus metrics endpoints (`localhost:5052/metrics`) are disabled, to enable, specifies `-enable-metrics`
 - Monitoring HTTP endpoint is enabled if metrics / debug is enabled, the default addr is `localhost:5052` and can be specified by `-monitor-addr`
+- `-grpc-msg-size` sets the gRPC message size limit (default 64 MiB).
 
 ### Sandbox
 
@@ -22,7 +23,7 @@
 - `-time-limit-checker-interval` specifies time limit checker interval (default 100ms) (valid value: \[1ms, 1s\])
 - `-output-limit` specifies size limit of POSIX rlimit of output (default 256MiB)
 - `-extra-memory-limit` specifies the additional memory limit to check memory limit exceeded (default 16KiB)
-- `-copy-out-limit` specifies the default file copy out max (default 64MiB)
+- `-copy-out-limit` specifies the default file copy out max (default 256MiB)
 - `-open-file-limit` specifies the max number of open files (default 256)
 - `-cpuset` specifies `cpuset.cpus` cgroup for each container (Linux only).
   - For example, `-cpuset 0,2,4,8` will restrict parallelism of `4` and concurrent requests are assigning individual `cpuset` via cgroup.
@@ -30,7 +31,7 @@
   - for example, by default container 0 will run with 10001 uid & gid and container 1 will run with 10002 uid & gid...
 - `-enable-cpu-rate` enabled `cpu` cgroup to control cpu rate using cfs_quota & cfs_period control (Linux only)
   - `-cpu-cfs-period` specifies cfs_period if cpu rate is enabled (default 100ms) (valid value: \[1ms, 1s\])
-- `-seccomp-conf` specifies `seccomp` filter setting to load when running program (need build tag `seccomp`) (Linux only)
+- Linux uses the embedded Moby seccomp profile by default. `-seccomp-conf` loads a custom filter; `-no-seccomp` disables seccomp (for troubleshooting or benchmarking only).
   - for example, by `strace -c prog` to get all `syscall` needed and restrict to that sub set
   - however, the `syscall` count in one platform(e.g. x86_64) is not suitable for all platform, so this option is not recommended
   - the program killed by seccomp filter will have status `Dangerous Syscall`
@@ -40,6 +41,7 @@
 - `-mount-conf` specifies detailed mount configuration, please refer `mount.yaml` as a reference (Linux only)
 - `-container-init-path` specifies path to `cinit` (do not use, debug only) (Linux only)
 - `-no-fallback` exit the program if creating cgroup failed and trying to fallback to rlimit / rusage mode (Linux only)
+- `-net-share` shares the host network namespace with sandbox processes (Linux only; use only when required).
 
 ## Environment Variables
 

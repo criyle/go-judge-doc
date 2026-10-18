@@ -85,6 +85,8 @@ readStat --> e((结束))
 
 如果没有 `cgroup` 的权限，那么 `cgroup` 相关的资源配置将不会生效。
 
+默认情况下，cgroup 初始化失败时服务可以回退到 rlimit / rusage 统计；依赖 cgroup 的限制此时不可用。设置 `-no-fallback` 可在初始化失败时让服务退出。Linux 默认还会启用内置的 Moby seccomp 过滤器；使用 `-seccomp-conf` 可替换过滤规则。`-no-seccomp` 会关闭这层保护，仅建议用于问题排查或性能测试。
+
 ### cgroup v2
 
 `go-judge` 目前已经支持 cgroup v2 鉴于越来越多的 Linux 发行版默认启用 cgroup v2 而不是 v1 （比如 Ubuntu 21.10+，Fedora 31+）。然而，对于内核版本小于 5.19 的版本，因为 cgroup v2 在内存控制器里面缺少 `memory.max_usage_in_bytes`，内存使用量计数会转而采用 `maxrss` 指标。这项指标会显示的比使用 cgroup v1 时候要稍多，在运行使用内存较少的程序时比较明显。对于内核版本大于或等于 5.19 的版本，`memory.peak` 会被采用。
