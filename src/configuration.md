@@ -46,3 +46,7 @@
 ## Environment Variables
 
 Environment variable will be override by command line arguments if they both present and all command line arguments have its correspond environment variable (e.g. `ES_HTTP_ADDR`). Run `go-judge --help` to see all the environment variable configurations.
+
+The Go runtime reads [`GOMEMLIMIT`](./design.md#memory-usage) directly, without the `ES_` prefix. This optional variable sets a soft limit on memory managed by the Go runtime in the controller.
+
+When upgrading, remove the obsolete `-force-gc-target` and `-force-gc-interval` flags from your startup command and remove the corresponding `ES_FORCE_GC_TARGET` and `ES_FORCE_GC_INTERVAL` environment variables. The old heap threshold triggered collection and should not be reused as a memory budget.

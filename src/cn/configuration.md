@@ -43,3 +43,7 @@
 ## 环境变量
 
 所有命令行参数都可以通过环境变量的形式来指定，（类似 `ES_HTTP_ADDR` 来指定 `-http-addr`）。使用 `go-judge --help` 查看所有环境变量
+
+Go 运行时直接读取 [`GOMEMLIMIT`](./design.md#内存使用)，无需添加 `ES_` 前缀。此变量可选，仅对控制进程中由 Go 运行时管理的内存设置软限制。
+
+升级时，请从启动命令中移除已取消的 `-force-gc-target` 和 `-force-gc-interval`，并删除对应的环境变量 `ES_FORCE_GC_TARGET` 和 `ES_FORCE_GC_INTERVAL`。旧的堆大小阈值用于触发回收，不能直接用作内存预算。
