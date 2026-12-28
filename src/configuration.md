@@ -2,17 +2,16 @@
 
 ## Command Line Arguments
 
+When go-judge runs as PID 1, the HTTP, gRPC and monitoring addresses default to `:5050`, `:5051` and `:5052`, and `-release` defaults to true. The gRPC and monitoring endpoints still require explicit activation.
+
 ### Server
 
-- The default binding address for the go judge is `localhost:5050`. Can be specified with `-http-addr` flag.
-- By default gRPC endpoint is disabled, to enable gRPC endpoint, add `-enable-grpc` flag.
-- The default binding address for the gRPC go judge is `localhost:5051`. Can be specified with `-grpc-addr` flag.
-- The default log level is info, use `-silent` to disable logs or use `-release` to enable release logger (auto turn on if in docker).
-- `-auth-token` to add token-based authentication to REST / gRPC
-- By default, the GO debug endpoints (`localhost:5052/debug`) are disabled, to enable, specifies `-enable-debug`, and it also enables debug log
-- By default, the prometheus metrics endpoints (`localhost:5052/metrics`) are disabled, to enable, specifies `-enable-metrics`
-- Monitoring HTTP endpoint is enabled if metrics / debug is enabled, the default addr is `localhost:5052` and can be specified by `-monitor-addr`
-- `-grpc-msg-size` sets the gRPC message size limit (default 64 MiB).
+- Set the HTTP, gRPC and monitoring addresses with `-http-addr`, `-grpc-addr` and `-monitor-addr`. When the process ID is not 1, these default to `localhost:5050`, `localhost:5051` and `localhost:5052`.
+- `-enable-grpc` enables the gRPC server. `-grpc-msg-size` sets the gRPC message size limit (default 64 MiB).
+- `-auth-token` enables bearer authentication for REST and gRPC. Authentication is disabled by default.
+- `-silent` disables logging. `-release` enables production logging.
+- `-enable-debug` exposes `/debug/pprof/` and `-enable-metrics` exposes Prometheus metrics at `/metrics`. The monitoring server starts when either flag is enabled. Outside release mode, `-enable-debug` also enables debug logging.
+- `-version` prints the version and exits.
 
 ### Sandbox
 
@@ -35,7 +34,7 @@
   - for example, by `strace -c prog` to get all `syscall` needed and restrict to that sub set
   - however, the `syscall` count in one platform(e.g. x86_64) is not suitable for all platform, so this option is not recommended
   - the program killed by seccomp filter will have status `Dangerous Syscall`
-- `-pre-fork` specifies number of container to create when server starts
+- `-pre-fork` sets the number of containers to create at startup (default 1).
 - `-tmp-fs-param` specifies the tmpfs parameter for `/w` and `/tmp` when using default mounting (Linux only)
 - `-file-timeout` specifies maximum TTL for file created in file store （e.g. `30m`)
 - `-mount-conf` specifies detailed mount configuration, please refer `mount.yaml` as a reference (Linux only)
@@ -45,7 +44,9 @@
 
 ## Environment Variables
 
-Environment variable will be override by command line arguments if they both present and all command line arguments have its correspond environment variable (e.g. `ES_HTTP_ADDR`). Run `go-judge --help` to see all the environment variable configurations.
+Command-line flags override non-empty `ES_*` environment variables, which override defaults. For example, `-http-addr` overrides `ES_HTTP_ADDR`. Run `go-judge --help` to list all flags and environment variable names.
+
+To get the environment variable name, drop the leading dash, convert the flag name to uppercase, replace each remaining dash with an underscore and add the `ES_` prefix. For example, `-grpc-msg-size` maps to `ES_GRPC_MSG_SIZE`. Empty variables are ignored. The server parses environment variables first, so an invalid value prevents startup even when a flag would override it.
 
 The Go runtime reads [`GOMEMLIMIT`](./design.md#memory-usage) directly, without the `ES_` prefix. This optional variable sets a soft limit on memory managed by the Go runtime in the controller.
 

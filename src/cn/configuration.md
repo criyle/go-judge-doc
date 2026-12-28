@@ -2,17 +2,16 @@
 
 ## 命令行参数
 
+当 go-judge 以 PID 1 运行时，HTTP、gRPC 和监控的默认监听地址分别为 `:5050`、`:5051` 和 `:5052`，并默认启用 `-release`。gRPC 和监控仍需显式开启。
+
 服务相关:
 
-- 默认监听地址是 `localhost:5050`，使用 `-http-addr` 指定
-- 默认 gRPC 接口处于关闭状态，使用 `-enable-grpc` 开启
-- 默认 gRPC 监听地址是 `localhost:5051` ，使用 `-grpc-addr` 指定
-- 默认日志等级是 info ，使用 `-silent` 关闭 或 使用 `-release` 开启 release 级别日志
-- 默认没有开启鉴权，使用 `-auth-token` 指定令牌鉴权
-- 默认没有开启 go 语言调试接口（`localhost:5052/debug`），使用 `-enable-debug` 开启，同时将日志层级设为 Debug
-- 默认没有开启 prometheus 监控接口，使用 `-enable-metrics` 开启 `localhost:5052/metrics`
-- 在启用 go 语言调试接口或者 prometheus 监控接口的情况下，默认监控接口为 `localhost:5052`，使用 `-monitor-addr` 指定
-- 使用 `-grpc-msg-size` 指定 gRPC 消息大小限制（默认 64 MiB）
+- 使用 `-http-addr`、`-grpc-addr` 和 `-monitor-addr` 指定监听地址。进程 PID 不为 1 时，默认值分别为 `localhost:5050`、`localhost:5051` 和 `localhost:5052`。
+- 使用 `-enable-grpc` 开启 gRPC 服务。`-grpc-msg-size` 指定 gRPC 消息大小限制（默认 64 MiB）。
+- 使用 `-auth-token` 为 REST 和 gRPC 开启令牌鉴权。默认不启用鉴权。
+- 使用 `-silent` 关闭日志，或使用 `-release` 启用生产环境日志格式。
+- 使用 `-enable-debug` 开启 `/debug/pprof/`，使用 `-enable-metrics` 开启 Prometheus 的 `/metrics`。任意一项开启时，服务才会监听监控地址。`-enable-debug` 也会在非生产模式下启用调试日志。
+- 使用 `-version` 打印版本并退出。
 
 沙箱相关:
 
@@ -32,7 +31,7 @@
 - 使用 `-enable-cpu-rate` 开启 `cpu` cgroup 来启用 `cpuRate` 控制（仅 Linux）
   - 使用 `-cpu-cfs-period` 指定 cfs_period if cpu rate is enabled (default 100ms) (valid value: \[1ms, 1s\])
 - Linux 默认使用内置的 Moby seccomp 过滤器。使用 `-seccomp-conf` 加载自定义过滤器；`-no-seccomp` 可关闭 seccomp（仅建议用于排查问题或性能测试）
-- 使用 `-pre-fork` 指定启动时创建的容器数量
+- 使用 `-pre-fork` 指定启动时创建的容器数量（默认 1）
 - 使用 `-tmp-fs-param` 指定容器内 `tmpfs` 的挂载参数（仅 Linux）
 - 使用 `-file-timeout` 指定文件存储文件最大时间。超出时间的文件将会删除。（举例 `30m`）
 - 使用 `-mount-conf` 指定沙箱文件系统挂载细节，详细请参见 `mount.yaml` (仅 Linux)
@@ -42,7 +41,9 @@
 
 ## 环境变量
 
-所有命令行参数都可以通过环境变量的形式来指定，（类似 `ES_HTTP_ADDR` 来指定 `-http-addr`）。使用 `go-judge --help` 查看所有环境变量
+配置优先级从高到低为命令行参数、非空的 `ES_*` 环境变量、默认值。例如，`-http-addr` 会覆盖 `ES_HTTP_ADDR`。运行 `go-judge --help` 可查看全部参数和环境变量名。
+
+环境变量名由参数名去掉开头的 `-`，转成大写，将其余 `-` 换成 `_`，再加上 `ES_` 前缀得到。例如，`-grpc-msg-size` 对应 `ES_GRPC_MSG_SIZE`。空环境变量会被忽略。程序先解析环境变量，因此即使命令行提供了覆盖值，格式错误的环境变量仍会导致启动失败。
 
 Go 运行时直接读取 [`GOMEMLIMIT`](./design.md#内存使用)，无需添加 `ES_` 前缀。此变量可选，仅对控制进程中由 Go 运行时管理的内存设置软限制。
 
