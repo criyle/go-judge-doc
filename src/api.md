@@ -200,9 +200,15 @@ interface Output {
 }
 ```
 
+## WebSocket batch requests
+
+Give each request on `/ws` a nonempty `requestId`. A connection supports up to 128 outstanding requests. Additional requests receive an error with their ID. You can still cancel existing requests with `cancelRequestId`. Wait for the original response before reusing its ID. Disconnecting cancels the jobs on that connection.
+
 ## WebSocket Stream Interface
 
 Websocket stream interface is used to run command interactively with inputs and outputs pumping from the command. All message is transmitted in binary format for maximum compatibility.
+
+After sending a type 4 cancel frame, keep reading until the type 1 final response arrives. Disconnecting cancels execution and prevents delivery of the result.
 
 ```text
 +--------+--------+---...
