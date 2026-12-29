@@ -7,10 +7,10 @@ Download compiled executable for your platform and operating system on the [rele
 ## Docker
 
 ```sh
-docker run -it --privileged --shm-size=256m -p 5050:5050 criyle/go-judge
+docker run -it --privileged --shm-size=256m -p 127.0.0.1:5050:5050 criyle/go-judge
 ```
 
-The `--privileged` flag is used for container nesting, and the user program is running in restricted nested containers securely.
+This example publishes the port on the host loopback address. The `--privileged` flag enables nested sandboxes and grants broad host privileges. For remote access, restrict client addresses, enable `-auth-token` and use an encrypted connection.
 
 Or build your own image like this
 

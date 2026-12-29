@@ -15,11 +15,11 @@ When go-judge runs as PID 1, the HTTP, gRPC and monitoring addresses default to 
 
 ### Sandbox
 
-- The default concurrency equal to number of CPU, Can be specified with `-parallelism` flag.
+- Parallelism defaults to the CPU count. Set `-parallelism` to a positive integer. If you specify `-cpuset`, the number of CPU sets determines parallelism and `-parallelism` is ignored.
 - The default file store is in memory, local cache can be specified with `-dir` flag.
 - The default CGroup prefix is `gojudge`, Can be specified with `-cgroup-prefix` flag.
 - `-src-prefix` to restrict `src` copyIn path split by comma (need to be absolute path) (example: `/bin,/usr`)
-- `-time-limit-checker-interval` specifies time limit checker interval (default 100ms) (valid value: \[1ms, 1s\])
+- `-time-limit-checker-interval` sets the interval between time limit checks. The default is `100ms`. Zero selects the default. Negative values are invalid.
 - `-output-limit` specifies size limit of POSIX rlimit of output (default 256MiB)
 - `-extra-memory-limit` specifies the additional memory limit to check memory limit exceeded (default 16KiB)
 - `-copy-out-limit` specifies the default file copy out max (default 256MiB)
@@ -33,10 +33,10 @@ When go-judge runs as PID 1, the HTTP, gRPC and monitoring addresses default to 
 - Linux uses the embedded Moby seccomp profile by default. `-seccomp-conf` loads a custom filter; `-no-seccomp` disables seccomp (for troubleshooting or benchmarking only).
   - for example, by `strace -c prog` to get all `syscall` needed and restrict to that sub set
   - however, the `syscall` count in one platform(e.g. x86_64) is not suitable for all platform, so this option is not recommended
-  - the program killed by seccomp filter will have status `Dangerous Syscall`
+  - A denied system call normally results in the status `Dangerous Syscall`.
 - `-pre-fork` sets the number of containers to create at startup (default 1).
 - `-tmp-fs-param` specifies the tmpfs parameter for `/w` and `/tmp` when using default mounting (Linux only)
-- `-file-timeout` specifies maximum TTL for file created in file store （e.g. `30m`)
+- `-file-timeout` is disabled by default. With `-file-timeout 30m`, the next cleanup after 30 minutes of inactivity removes the cached file. Reading or registering the file again restarts the timer.
 - `-mount-conf` specifies detailed mount configuration, please refer `mount.yaml` as a reference (Linux only)
 - `-container-init-path` specifies path to `cinit` (do not use, debug only) (Linux only)
 - `-no-fallback` exit the program if creating cgroup failed and trying to fallback to rlimit / rusage mode (Linux only)

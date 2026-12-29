@@ -59,7 +59,7 @@ readStat --> e((结束))
   - 或者 `copyOut` 指定文件不存在
 - Non Zero Exit Status: 程序用非 0 返回值退出
 - Signalled: 程序收到结束信号而退出（例如 `SIGSEGV`）
-- Dangerous Syscall: 程序被 `seccomp` 过滤器结束
+- Dangerous Syscall: 程序调用了被 seccomp 过滤器拒绝的系统调用
 - Internal Error:
   - 指定程序路径不存在
   - 或者容器创建失败

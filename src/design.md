@@ -59,7 +59,7 @@ readStat --> e((end))
   - Or, CopyOut file is not existed after program exited
 - Non Zero Exit Status: Program exited with non 0 status code within time & memory limits
 - Signalled: Program exited with signal (e.g. SIGSEGV)
-- Dangerous Syscall: Program killed by seccomp filter
+- Dangerous Syscall: A seccomp filter denied a system call
 - Internal Error:
   - Program is not exist
   - Or, container create not successful (e.g. not privileged docker)

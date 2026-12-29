@@ -15,11 +15,11 @@
 
 沙箱相关:
 
-- 默认同时运行任务数为和 CPU 数量相同，使用 `-parallelism` 指定
+- 默认并行数为 CPU 数量。`-parallelism` 必须为正数。指定 `-cpuset` 时，并行数由 CPU 集合的数量决定，忽略 `-parallelism`。
 - 默认文件存储在内存里，使用 `-dir` 指定本地目录为文件存储
 - 默认 cgroup 的前缀为 `gojudge` ，使用 `-cgroup-prefix` 指定
 - 默认没有磁盘文件复制限制，使用 `-src-prefix` 限制 copyIn 操作文件目录前缀，使用逗号 `,` 分隔（需要绝对路径）（例如：`/bin,/usr`）
-- 默认时间和内存使用检查周期为 100 毫秒(`100ms`)，使用 `-time-limit-checker-interval` 指定
+- 使用 `-time-limit-checker-interval` 设置时间限制检查间隔。默认值为 `100ms`，设为 `0` 时使用默认值，不接受负数。
 - 默认最大输出限制为 `256MiB`，使用 `-output-limit` 指定
 - 默认最大打开文件描述符为 `256`，使用 `-open-file-limit` 指定
 - 默认最大额外内存使用为 `16KiB` ，使用 `-extra-memory-limit` 指定
@@ -33,7 +33,7 @@
 - Linux 默认使用内置的 Moby seccomp 过滤器。使用 `-seccomp-conf` 加载自定义过滤器；`-no-seccomp` 可关闭 seccomp（仅建议用于排查问题或性能测试）
 - 使用 `-pre-fork` 指定启动时创建的容器数量（默认 1）
 - 使用 `-tmp-fs-param` 指定容器内 `tmpfs` 的挂载参数（仅 Linux）
-- 使用 `-file-timeout` 指定文件存储文件最大时间。超出时间的文件将会删除。（举例 `30m`）
+- `-file-timeout` 默认关闭。设为 `30m` 时，缓存文件在连续 30 分钟未被访问后，下一次定期清理时删除。读取或重新登记文件会重新计时。
 - 使用 `-mount-conf` 指定沙箱文件系统挂载细节，详细请参见 `mount.yaml` (仅 Linux)
 - 使用 `-container-init-path` 指定 `cinit` 路径 (请不要使用，仅 debug) (仅 Linux)
 - 使用 `-no-fallback` 在创建 `cgroup` 失败退出程序，而不是自动会退到 `rlimit` / `rusage` 模式 (仅 Linux)

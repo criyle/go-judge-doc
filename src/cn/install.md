@@ -7,10 +7,10 @@
 ## Docker
 
 ```sh
-docker run -it --privileged --shm-size=256m -p 5050:5050 criyle/go-judge
+docker run -it --privileged --shm-size=256m -p 127.0.0.1:5050:5050 criyle/go-judge
 ```
 
-`--privileged` 用于开启容器嵌套，用户程序会安全的在容器的限制下运行。
+此示例将端口发布到宿主机的回环地址。`--privileged` 用于嵌套沙箱，会授予容器较高的宿主机权限。如需远程访问，请限制来源地址，启用 `-auth-token` 鉴权并使用加密连接。
 
 也可以通过以下方式构建自己的镜像
 
