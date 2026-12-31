@@ -16,7 +16,7 @@ A REST service to run program in restricted environment (Listening on `localhost
 
 ## gRPC API
 
-Enable the gRPC listener with `-enable-grpc` (default address `localhost:5051`, configurable with `-grpc-addr`). The `Executor` service provides `Exec` and `ExecStream` for execution, plus `FileList`, `FileGet`, `FileGetStream`, `FileAdd`, `FileAddStream`, and `FileDelete` for cached files. The streaming RPC supports interactive input and output; its first request is the execution request. The protobuf definitions are in [`pb/`](https://github.com/criyle/go-judge/tree/master/go-judge/pb).
+Enable the gRPC listener with `-enable-grpc` (default address `localhost:5051`, configurable with `-grpc-addr`). The `Executor` service provides `Exec` and `ExecStream` for execution, plus `FileList`, `FileGet`, `FileGetStream`, `FileAdd`, `FileAddStream`, and `FileDelete` for cached files. The streaming RPC supports interactive input and output; its first request is the execution request. The protobuf definitions are in [`pb/`](https://github.com/criyle/go-judge/tree/master/pb).
 
 When deploying in Docker, note that the documented `--privileged` setup gives the container broad host-level privileges to support nested sandboxing. Run it on a dedicated, trusted host and protect any network-exposed REST, WebSocket, and gRPC endpoints with network controls and `-auth-token`. If cgroup setup fails, the service can fall back to rlimit/rusage accounting; in that mode cgroup-specific limits are not effective. Use `-no-fallback` to make startup fail instead.
 
@@ -67,6 +67,7 @@ interface Result {
     status: Status;
     error?: string; // potential system error message
     exitStatus: number;
+    exitOrder?: number; // completion order within the group, negative on pipe overflow
     time: number;   // ns (cgroup recorded time)
     memory: number; // byte
     runTime: number; // ns (wall clock time)
@@ -84,6 +85,7 @@ enum Status {
     MemoryLimitExceeded = 'Memory Limit Exceeded', // mle
     TimeLimitExceeded = 'Time Limit Exceeded', // tle
     OutputLimitExceeded = 'Output Limit Exceeded', // ole
+    GroupCancelled = 'Group Cancelled', // killed because another command exceeded a pipe limit
     FileError = 'File Error', // fe
     NonzeroExitStatus = 'Nonzero Exit Status',
     Signalled = 'Signalled',
@@ -133,16 +135,13 @@ interface PipeIndex {
 }
 
 interface PipeMap {
-    in: PipeIndex;  // input end of the pipe
-    out: PipeIndex; // output end of the pipe
-    // enable pipe proxy from in to out, 
-    // content from in will be discarded if out closes
-    proxy?: boolean; 
-    name?: string;   // copy out proxy content if proxy enabled
-    // limit the copy out content size, 
-    // proxy will still functioning after max
-    max?: number;    
-    disableZeroCopy?: boolean; // disable zero-copy pipe forwarding
+    in: PipeIndex;  // writer, e.g. the contestant's stdout
+    out: PipeIndex; // reader, e.g. the interactor's stdin
+    proxy?: boolean; // enable forwarding through a proxy
+    name?: string;   // recording key in the writer's files
+    max?: number;    // nonnegative recording size in bytes
+    transferLimit?: number; // byte limit for this direction, 0 for unlimited
+    disableZeroCopy?: boolean; // disable zero-copy forwarding
 }
 
 enum FileErrorType {
@@ -199,6 +198,29 @@ interface Output {
     content: Buffer;
 }
 ```
+
+## Pipe limits and exit order {#pipe-limits}
+
+Check `GET /version` or `GET /config` for feature support. The flags `pipeTransferLimit: true` and `exitOrder: true` indicate support for per-direction limits and group completion order, respectively.
+
+Each `pipeMapping` entry sends data from `in` to `out`. Use [two mappings](./example#bidirectional-pipes) for a two-way exchange and set each limit independently.
+
+- `max` caps the recording saved in the writer's `files[name]`. Forwarding continues when the recording fills up. To record without limiting traffic, set `proxy: true`, `name` and `max`.
+- Omit `transferLimit` or set it to 0 for unlimited traffic. A positive limit N enables a counting proxy even with `proxy: false`. Exactly N bytes are allowed. Reading byte N+1 cancels the group. The proxy never forwards or records the excess byte. Cancellation can interrupt delivery of the allowed prefix.
+
+The proxy counts bytes it reads. After the reader exits, the proxy keeps reading until EOF or overflow, so the reader's exit alone does not cause `EPIPE` for the writer. If the reader keeps the pipe open but stops reading, forwarding can block. Bytes queued upstream do not count until the proxy resumes reading. A timeout may occur first.
+
+### Interpreting exitOrder {#exit-order}
+
+Results follow the order of `cmd` in the request. The process exit code is in `exitStatus`. Interpret `exitOrder` as follows.
+
+| Value | Meaning |
+| --- | --- |
+| Positive | Observed completion order within the group, starting at 1. |
+| Zero or absent | Unknown order, for example if the process never started. JSON omits zero values. |
+| Negative | The writer exceeded a pipe limit and received `Output Limit Exceeded`. Decode the mapping index as `-exitOrder - 1`. This replaces the writer's completion order. |
+
+For example, `exitOrder: -2` identifies `pipeMapping[1]`. Its `in.index` identifies the writer. Other processes killed by this cancellation receive `Group Cancelled` (gRPC enum `GroupCancelled`). Processes that exited independently keep their own status.
 
 ## WebSocket batch requests
 

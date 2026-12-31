@@ -16,7 +16,7 @@
 
 ## gRPC API
 
-使用 `-enable-grpc` 开启 gRPC 监听（默认地址 `localhost:5051`，可用 `-grpc-addr` 配置）。`Executor` 服务提供 `Exec` 和 `ExecStream` 执行程序，并提供 `FileList`、`FileGet`、`FileGetStream`、`FileAdd`、`FileAddStream` 和 `FileDelete` 管理缓存文件。流式 RPC 支持交互式输入输出，第一条请求必须是执行请求。Protobuf 定义见 [`pb/`](https://github.com/criyle/go-judge/tree/master/go-judge/pb)。
+使用 `-enable-grpc` 开启 gRPC 监听（默认地址 `localhost:5051`，可用 `-grpc-addr` 配置）。`Executor` 服务提供 `Exec` 和 `ExecStream` 执行程序，并提供 `FileList`、`FileGet`、`FileGetStream`、`FileAdd`、`FileAddStream` 和 `FileDelete` 管理缓存文件。流式 RPC 支持交互式输入输出，第一条请求必须是执行请求。Protobuf 定义见 [`pb/`](https://github.com/criyle/go-judge/tree/master/pb)。
 
 Docker 中常用的 `--privileged` 配置会给容器较广泛的宿主机权限，以支持嵌套沙箱。请在专用且可信的主机上运行，并通过网络策略和 `-auth-token` 保护对外开放的 REST、WebSocket 和 gRPC 接口。若 cgroup 初始化失败，服务可能回退到 rlimit/rusage 统计；此时依赖 cgroup 的限制不会生效。使用 `-no-fallback` 可让服务在启动失败时直接退出。
 
@@ -66,6 +66,7 @@ interface Result {
     status: Status;
     error?: string; // 详细错误信息
     exitStatus: number; // 程序返回值
+    exitOrder?: number; // 组内完成顺序，管道超限时为负数
     time: number;   // 程序运行 CPU 时间，单位纳秒
     memory: number; // 程序运行内存，单位 byte
     procPeak?: number; // 程序运行最大线程数量（需要内核版本>=6.1，且开启 cgroup v2）
@@ -83,6 +84,7 @@ enum Status {
     MemoryLimitExceeded = 'Memory Limit Exceeded', // 内存超限
     TimeLimitExceeded = 'Time Limit Exceeded', // 时间超限
     OutputLimitExceeded = 'Output Limit Exceeded', // 输出超限
+    GroupCancelled = 'Group Cancelled', // 因同组其他命令管道超限而被终止
     FileError = 'File Error', // 文件错误
     NonzeroExitStatus = 'Nonzero Exit Status', // 非 0 退出值
     Signalled = 'Signalled', // 进程被信号终止
@@ -133,15 +135,13 @@ interface PipeIndex {
 }
 
 interface PipeMap {
-    in: PipeIndex;  // 管道的输入端
-    out: PipeIndex; // 管道的输出端
-    // 开启管道代理，传输内容会从输出端复制到输入端
-    // 输入端内容在输出端关闭以后会丢弃 （防止 SIGPIPE ）
-    proxy?: boolean; 
-    name?: string;   // 如果代理开启，内容会作为 copyOut 放在输入端 （用来 debug ）
-    // 限制 copyOut 的最大大小，代理会在超出大小之后正常复制
-    max?: number;    
-    disableZeroCopy?: boolean; // 禁用零拷贝管道转发
+    in: PipeIndex;  // 写入方，例如选手的 stdout
+    out: PipeIndex; // 接收方，例如交互器的 stdin
+    proxy?: boolean; // 启用代理
+    name?: string;   // 写入方结果 files 中的记录名称
+    max?: number;    // 最多记录的字节数，必须非负
+    transferLimit?: number; // 该方向允许传输的字节数，0 表示不限
+    disableZeroCopy?: boolean; // 禁用零拷贝转发
 }
 
 enum FileErrorType {
@@ -198,6 +198,29 @@ interface Output {
     content: Buffer;
 }
 ```
+
+## 管道限额与退出顺序 {#pipe-limits}
+
+可通过 `GET /version` 或 `GET /config` 检查支持的功能。`pipeTransferLimit: true` 表示支持按方向限额，`exitOrder: true` 表示支持返回组内完成顺序。
+
+每条 `pipeMapping` 从 `in` 向 `out` 单向传输。双向交互需要[两条映射](./example#bidirectional-pipes)，可分别设置限额。
+
+- `max` 只限制代理保存到写入方 `files[name]` 的记录长度。记录写满后仍继续转发。只需记录时，设置 `proxy: true`、`name` 和 `max`。
+- 省略 `transferLimit` 或设为 0 表示不限传输量。正值 N 会自动启用计数代理，即使设置了 `proxy: false`。允许恰好 N 字节。代理读到第 N+1 字节时取消整组执行，超出的字节不会被转发或记录。取消后，限额内的字节也可能未全部送达。
+
+限额按代理实际读取量计算。接收端退出后，代理继续读取到 EOF 或超限，写入方不会仅因接收端退出就收到 `EPIPE`。如果接收端保持管道打开却停止读取，转发可能阻塞。上游排队的字节在代理恢复读取前不计入限额，程序可能先超时。
+
+### 如何解读 exitOrder {#exit-order}
+
+结果数组按请求中 `cmd` 的顺序排列。`exitStatus` 是进程退出码，`exitOrder` 的含义如下。
+
+| 值 | 含义 |
+| --- | --- |
+| 正数 | 组内观察到的完成顺序，从 1 开始。 |
+| 0 或缺省 | 顺序未知，例如进程未启动。JSON 省略零值。 |
+| 负数 | 写入方触发管道超限，状态为 `Output Limit Exceeded`。用 `-exitOrder - 1` 得到 `pipeMapping` 的下标，取代该命令的完成顺序。 |
+
+例如，`exitOrder: -2` 对应 `pipeMapping[1]`，写入方由该映射的 `in.index` 指定。因本次取消被终止的其他进程返回 `Group Cancelled`（gRPC 枚举 `GroupCancelled`），已独立退出的进程保留原状态。
 
 ## WebSocket 批量请求
 

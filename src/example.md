@@ -173,6 +173,51 @@ Please make sure to call `DELETE /file/:fileId` to delete the cached file to avo
 ]
 ```
 
+## Independent limits for two-way communication {#bidirectional-pipes}
+
+Check that `/version` reports `pipeTransferLimit: true`, then send this request to `POST /run`. Command 0 can send up to 64 KiB of queries and command 1 can send up to 1 MiB of replies. Both commands use pipes for stdin and stdout, so those entries in `files` are `null`.
+
+```json
+{
+    "cmd": [
+        {
+            "args": ["/bin/sh", "-c", "echo ping; read -r reply && test \"$reply\" = pong"],
+            "files": [null, null, {"name": "stderr", "max": 1024}],
+            "cpuLimit": 1000000000,
+            "memoryLimit": 67108864,
+            "procLimit": 4
+        },
+        {
+            "args": ["/bin/sh", "-c", "read -r query && test \"$query\" = ping && echo pong"],
+            "files": [null, null, {"name": "stderr", "max": 1024}],
+            "cpuLimit": 1000000000,
+            "memoryLimit": 67108864,
+            "procLimit": 4
+        }
+    ],
+    "pipeMapping": [
+        {
+            "in": {"index": 0, "fd": 1},
+            "out": {"index": 1, "fd": 0},
+            "transferLimit": 65536,
+            "name": "queries",
+            "max": 4
+        },
+        {
+            "in": {"index": 1, "fd": 1},
+            "out": {"index": 0, "fd": 0},
+            "transferLimit": 1048576
+        }
+    ]
+}
+```
+
+Both commands should return `Accepted`. If command 1 finishes first, the response array has `exitOrder` values of 2 and 1, in that order. Each message is 5 bytes including the newline. The interactor receives all of `ping\n`, while `results[0].files.queries` records only the first 4 bytes, `ping`.
+
+Set the first mapping's `transferLimit` to 4 and the newline triggers `Output Limit Exceeded` with `exitOrder: -1` for command 0. Restore the first limit and set the second to 4. Command 1 now receives `exitOrder: -2`. The peer may exit on EOF before cancellation takes effect. See [pipe limits and exit order](./api#pipe-limits).
+
+Thanks to [PushyTao](https://github.com/PushyTao) for contributing per-direction pipe limits in [go-judge #206](https://github.com/criyle/go-judge/pull/206).
+
 ## Compile On Windows (cygwin)
 
 ```json
