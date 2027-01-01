@@ -85,6 +85,7 @@ enum Status {
     MemoryLimitExceeded = 'Memory Limit Exceeded', // mle
     TimeLimitExceeded = 'Time Limit Exceeded', // tle
     OutputLimitExceeded = 'Output Limit Exceeded', // ole
+    IdlenessLimitExceeded = 'Idleness Limit Exceeded', // group idle limit exceeded
     GroupCancelled = 'Group Cancelled', // killed because another command exceeded a pipe limit
     FileError = 'File Error', // fe
     NonzeroExitStatus = 'Nonzero Exit Status',
@@ -96,6 +97,7 @@ enum Status {
 interface Request {
     requestId?: string; // for WebSocket requests
     cmd: Cmd[];
+    idleLimit?: number; // group idle limit in nanoseconds, 0 to disable
     pipeMapping?: PipeMap[];
 }
 
@@ -221,6 +223,20 @@ Results follow the order of `cmd` in the request. The process exit code is in `e
 | Negative | The writer exceeded a pipe limit and received `Output Limit Exceeded`. Decode the mapping index as `-exitOrder - 1`. This replaces the writer's completion order. |
 
 For example, `exitOrder: -2` identifies `pipeMapping[1]`. Its `in.index` identifies the writer. Other processes killed by this cancellation receive `Group Cancelled` (gRPC enum `GroupCancelled`). Processes that exited independently keep their own status.
+
+## Interaction idle limit {#idle-limit}
+
+A `POST /run` request with at least two commands and a pipe mapping can set a top-level `"idleLimit": 2000000000` (two seconds in nanoseconds). Zero or omission disables the check. See the [two-way interaction example](./example#idle-example).
+
+A positive `idleLimit` must be at least one CPU sampling interval (`-time-limit-checker-interval`, 100 ms by default or when set to zero). The first valid CPU sample for each command establishes its baseline. The limit measures the minimum continuous idle time **observed in common by all commands**. It does not start at process launch.
+
+Linux inotify observes traffic on the original direct or proxied pipes without holding either endpoint open. The group is idle when all commands are still running, no pipe makes progress for the idle limit, and each command uses less CPU time than 1% of its observed interval (minimum threshold of 1 ms). Commands killed by the resulting group cancellation report `Idleness Limit Exceeded` (ILE, gRPC enum `IdlenessLimitExceeded`). The result does not assign blame to either endpoint.
+
+For example, with both intervals set to 100 ms, two blocked commands sampled at 100 and 200 ms can trigger ILE at 200 ms. If the second command samples 1 ms later, the observed windows overlap for only 99 ms at 201 ms. The next complete round can trigger ILE at 301 ms. A shorter wall-clock limit may fire first. Idle checks stop when any command exits.
+
+When cgroup v2 `cpu.pressure` is available, idle time excludes time spent waiting for CPU by runnable tasks. Without it, a CPU-starved program can appear idle. Background threads also count toward the CPU threshold and may keep a program active even when its main thread is blocked.
+
+The server checks for idleness only when it can observe both CPU usage and pipe activity. On unsupported backends, including Windows and macOS, valid requests still run with their usual CPU, wall-clock and pipe transfer limits. Clients need no capability check or retry. Invalid parameters are rejected on every backend.
 
 ## WebSocket batch requests
 

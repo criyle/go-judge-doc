@@ -216,7 +216,13 @@ Both commands should return `Accepted`. If command 1 finishes first, the respons
 
 Set the first mapping's `transferLimit` to 4 and the newline triggers `Output Limit Exceeded` with `exitOrder: -1` for command 0. Restore the first limit and set the second to 4. Command 1 now receives `exitOrder: -2`. The peer may exit on EOF before cancellation takes effect. See [pipe limits and exit order](./api#pipe-limits).
 
-Thanks to [PushyTao](https://github.com/PushyTao) for contributing per-direction pipe limits in [go-judge #206](https://github.com/criyle/go-judge/pull/206).
+### Idle timeout while waiting for input {#idle-example}
+
+If a solution forgets to flush its output, both sides may wait for input. To reproduce this with the request above, add `"idleLimit": 2000000000` at the top level, set `"clockLimit": 5000000000` on each command, and change command 0's `args` to `["/bin/sh", "-c", "read -r reply"]`. Leave command 1 and both pipe mappings unchanged.
+
+Both commands now block on a read. On Linux with [idle detection](./api#idle-limit) available, the server cancels the group after observing two seconds of shared idleness. Both commands should report `Idleness Limit Exceeded`.
+
+Thanks to [PushyTao](https://github.com/PushyTao) for contributing per-direction pipe limits in [go-judge #206](https://github.com/criyle/go-judge/pull/206) and the idle limit implementation and documentation in [go-judge #205](https://github.com/criyle/go-judge/pull/205).
 
 ## Compile On Windows (cygwin)
 

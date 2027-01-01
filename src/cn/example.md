@@ -217,7 +217,13 @@
 
 把第一条映射的 `transferLimit` 改成 4，换行符就会触发超限。写入方返回 `Output Limit Exceeded` 和 `exitOrder: -1`。恢复第一条映射的限额，再把第二条的限额改成 4，超限方则是命令 1，`exitOrder` 为 `-2`。对端可能在取消生效前就因读到 EOF 而退出。详见[管道限额与退出顺序](./api#pipe-limits)。
 
-感谢 [PushyTao](https://github.com/PushyTao) 在 [go-judge #206](https://github.com/criyle/go-judge/pull/206) 中贡献按方向限制管道传输量的功能。
+### 等待对方输入时的空闲超限 {#idle-example}
+
+如果选手程序没有刷新输出，交互双方可能都在等待对方发送数据。要用上面的请求模拟这种情况，在请求顶层添加 `"idleLimit": 2000000000`，为两个命令分别设置 `"clockLimit": 5000000000`，并把命令 0 的 `args` 改为 `["/bin/sh", "-c", "read -r reply"]`。保留命令 1 和两条管道映射不变。
+
+两个命令都会阻塞在读取操作上。在支持[交互空闲限制](./api#idle-limit)的 Linux 环境中，共同空闲满 2 秒后，服务端取消整组执行。两个命令都应返回 `Idleness Limit Exceeded`。
+
+感谢 [PushyTao](https://github.com/PushyTao) 在 [go-judge #206](https://github.com/criyle/go-judge/pull/206) 中贡献按方向限制管道传输量的功能，并在 [go-judge #205](https://github.com/criyle/go-judge/pull/205) 中提供交互空闲限制的实现与说明。
 
 ## 开启 CPURate 限制的死循环
 
